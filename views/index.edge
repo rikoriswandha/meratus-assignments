@@ -1,0 +1,329 @@
+@layout.app({ title: 'Meratus Logistics — Shipment Orders' })
+  @slot('main')
+    <header class="mb-6">
+      <h1 class="text-[1.75rem] font-bold text-slate-900">Meratus Logistics</h1>
+      <p class="text-slate-500 text-[0.95rem]">Create and track your shipment orders.</p>
+    </header>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+      @card({ title: 'Create Order' })
+        <form id="create-form" novalidate>
+          @!input({ name: 'senderName', label: 'Sender Name', placeholder: 'e.g. Alice', required: true, maxlength: 120 })
+          @!input({ name: 'recipientName', label: 'Recipient Name', placeholder: 'e.g. Bob', required: true, maxlength: 120 })
+          <div class="flex gap-3">
+            @!input({ name: 'origin', label: 'Origin', placeholder: 'e.g. Jakarta', required: true, maxlength: 120, wrapperClass: 'mb-3 flex-1' })
+            @!input({ name: 'destination', label: 'Destination', placeholder: 'e.g. Surabaya', required: true, maxlength: 120, wrapperClass: 'mb-3 flex-1' })
+          </div>
+          @button({ type: 'submit' })
+            Create Order
+          @end
+        </form>
+      @end
+
+      @card({ title: 'Track Order' })
+        <form id="track-form" novalidate>
+          @!input({ name: 'trackingNumber', label: 'Tracking Number', placeholder: 'e.g. TRK-2026-A1B2C3D4', required: true })
+          @button({ type: 'submit' })
+            Track
+          @end
+        </form>
+        <div id="track-result" class="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-md text-sm hidden"></div>
+      @end
+    </div>
+
+    @card({ title: 'Filter Orders' })
+      <form id="filter-form" novalidate>
+        <div class="flex gap-3 items-end flex-wrap">
+          <div class="mb-3 flex-1 min-w-[120px]">
+            <label for="filterStatus" class="block text-sm font-semibold mb-1 text-slate-900">Status</label>
+            <select id="filterStatus" name="status"
+              class="w-full px-2.5 py-2 border border-slate-200 rounded-md text-sm bg-white text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20">
+              <option value="">All</option>
+              @each(status in allStatuses)
+              <option value="{{ status }}">{{ status }}</option>
+              @end
+            </select>
+          </div>
+          @!input({ name: 'sender', id: 'filterSender', label: 'Sender', placeholder: 'Filter by sender', wrapperClass: 'mb-3 flex-1 min-w-[120px]' })
+          @!input({ name: 'recipient', id: 'filterRecipient', label: 'Recipient', placeholder: 'Filter by recipient', wrapperClass: 'mb-3 flex-1 min-w-[120px]' })
+          @button({ type: 'submit', extraClass: 'mb-3' })
+            Apply Filters
+          @end
+          @button({ type: 'button', variant: 'secondary', id: 'clear-filters', extraClass: 'mb-3' })
+            Clear
+          @end
+        </div>
+      </form>
+    @end
+
+    @card({ title: 'Orders' })
+      <div id="status" role="status" class="mt-3 p-2.5 rounded-md text-sm min-h-[1.2rem] bg-indigo-50 text-slate-500"></div>
+      <div id="error" role="alert" class="mt-3 p-2.5 rounded-md text-sm bg-red-50 border border-red-200 text-red-600 hidden"></div>
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">ID</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Tracking #</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Sender</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Recipient</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Origin</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Destination</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Status</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Created</th>
+            <th class="text-left p-2.5 border-b border-slate-200 align-middle font-semibold text-slate-500 text-xs uppercase tracking-wide">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="orders-body">
+          <tr><td colspan="9" class="text-center text-slate-500 p-8">No orders yet. Create one above.</td></tr>
+        </tbody>
+      </table>
+    @end
+
+    <p class="mt-4 text-sm text-slate-500">
+      <a href="/api-docs" target="_blank" class="text-blue-600 hover:underline">API Documentation (Swagger)</a> &middot;
+      <a href="/openapi.json" target="_blank" class="text-blue-600 hover:underline">OpenAPI Spec</a>
+    </p>
+  @end
+
+  @slot('scripts')
+    <script>
+      (function () {
+        'use strict';
+
+        /* Shared Tailwind class strings for JS-generated HTML */
+        var tdCls = 'text-left p-2.5 border-b border-slate-200 align-middle';
+        var inputCls = 'w-full px-2.5 py-2 border border-slate-200 rounded-md text-sm bg-white text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20';
+        var btnPrimarySmCls = 'px-4 py-2 text-sm rounded-md font-semibold cursor-pointer bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
+        var btnDangerSmCls = 'px-4 py-2 text-sm rounded-md font-semibold cursor-pointer bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
+        var btnSmDisabledCls = 'px-4 py-2 text-sm rounded-md font-semibold cursor-pointer opacity-50 cursor-not-allowed transition-colors';
+        var badgeBase = 'inline-block px-2 py-0.5 rounded-full text-xs font-semibold ';
+        var badgeColors = {
+          'Pending': 'bg-amber-100 text-amber-800',
+          'In Transit': 'bg-blue-100 text-blue-800',
+          'Delivered': 'bg-green-100 text-green-800',
+          'Canceled': 'bg-red-100 text-red-800'
+        };
+        var statusIdleCls = 'mt-3 p-2.5 rounded-md text-sm min-h-[1.2rem] bg-indigo-50 text-slate-500';
+        var statusBusyCls = 'mt-3 p-2.5 rounded-md text-sm min-h-[1.2rem] bg-indigo-50 text-blue-600 font-semibold';
+
+        var statusEl = document.getElementById('status');
+        var errorEl = document.getElementById('error');
+        var ordersBody = document.getElementById('orders-body');
+        var trackResult = document.getElementById('track-result');
+
+        function setLoading(message) {
+          statusEl.setAttribute('aria-busy', 'true');
+          statusEl.className = statusBusyCls;
+          statusEl.textContent = message || 'Loading...';
+          errorEl.classList.add('hidden');
+          errorEl.textContent = '';
+        }
+        function clearLoading() {
+          statusEl.removeAttribute('aria-busy');
+          statusEl.className = statusIdleCls;
+          statusEl.textContent = '';
+        }
+        function setError(message) {
+          errorEl.textContent = message || 'An error occurred';
+          errorEl.classList.remove('hidden');
+          statusEl.removeAttribute('aria-busy');
+          statusEl.className = statusIdleCls;
+          statusEl.textContent = '';
+        }
+
+        function escapeHtml(s) {
+          if (s === null || s === undefined) return '';
+          return String(s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function statusBadgeClass(status) {
+          return badgeBase + (badgeColors[status] || '');
+        }
+
+        function formatDate(iso) {
+          if (!iso) return '';
+          try { return new Date(iso).toLocaleString(); }
+          catch (e) { return iso; }
+        }
+
+        function rowHtml(o) {
+          var isPending = o.status === 'Pending';
+          var isCanceled = o.status === 'Canceled';
+          var statusOptions = '';
+          var statuses = ['Pending', 'In Transit', 'Delivered'];
+          for (var i = 0; i < statuses.length; i++) {
+            var s = statuses[i];
+            statusOptions += '<option value="' + escapeHtml(s) + '"' + (s === o.status ? ' selected' : '') + '>' + escapeHtml(s) + '</option>';
+          }
+          var cancelBtn = isPending
+            ? '<button class="' + btnDangerSmCls + '" onclick="cancelOrder(' + o.id + ')">Cancel</button>'
+            : '<button class="' + btnSmDisabledCls + '" disabled title="Only pending orders can be canceled">Cancel</button>';
+          var updateControl = isCanceled
+            ? '<span class="text-slate-400 text-xs">Canceled</span>'
+            : '<select class="' + inputCls + ' min-w-[110px]" id="status-select-' + o.id + '">' + statusOptions + '</select>'
+              + '<button class="' + btnPrimarySmCls + '" onclick="updateStatus(' + o.id + ')">Update</button>';
+
+          return '<tr class="hover:bg-slate-50">'
+            + '<td class="' + tdCls + '">' + escapeHtml(o.id) + '</td>'
+            + '<td class="' + tdCls + '"><code>' + escapeHtml(o.trackingNumber) + '</code></td>'
+            + '<td class="' + tdCls + '">' + escapeHtml(o.senderName) + '</td>'
+            + '<td class="' + tdCls + '">' + escapeHtml(o.recipientName) + '</td>'
+            + '<td class="' + tdCls + '">' + escapeHtml(o.origin) + '</td>'
+            + '<td class="' + tdCls + '">' + escapeHtml(o.destination) + '</td>'
+            + '<td class="' + tdCls + '"><span class="' + statusBadgeClass(o.status) + '">' + escapeHtml(o.status) + '</span></td>'
+            + '<td class="' + tdCls + '">' + escapeHtml(formatDate(o.createdAt)) + '</td>'
+            + '<td class="' + tdCls + '"><div class="flex gap-1.5 items-center">' + updateControl + ' ' + cancelBtn + '</div></td>'
+            + '</tr>';
+        }
+
+        function renderOrders(orders) {
+          if (!orders || orders.length === 0) {
+            ordersBody.innerHTML = '<tr><td colspan="9" class="text-center text-slate-500 p-8">No orders found.</td></tr>';
+            return;
+          }
+          ordersBody.innerHTML = orders.map(rowHtml).join('');
+        }
+
+        function getFilters() {
+          var params = new URLSearchParams();
+          var status = document.getElementById('filterStatus').value;
+          var sender = document.getElementById('filterSender').value.trim();
+          var recipient = document.getElementById('filterRecipient').value.trim();
+          if (status) params.set('status', status);
+          if (sender) params.set('sender', sender);
+          if (recipient) params.set('recipient', recipient);
+          return params;
+        }
+
+        async function refreshOrders() {
+          setLoading('Loading orders...');
+          try {
+            var params = getFilters();
+            var url = '/api/orders' + (params.toString() ? '?' + params.toString() : '');
+            var res = await fetch(url);
+            if (!res.ok) {
+              var errBody = await res.json().catch(function () { return null; });
+              throw new Error((errBody && errBody.error && errBody.error.message) || 'Failed to load orders');
+            }
+            var body = await res.json();
+            renderOrders(body.data || []);
+            clearLoading();
+          } catch (e) {
+            setError(e.message);
+          }
+        }
+
+        document.getElementById('create-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          setLoading('Creating order...');
+          var payload = {
+            senderName: document.getElementById('senderName').value.trim(),
+            recipientName: document.getElementById('recipientName').value.trim(),
+            origin: document.getElementById('origin').value.trim(),
+            destination: document.getElementById('destination').value.trim()
+          };
+          try {
+            var res = await fetch('/api/orders', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            var body = await res.json();
+            if (!res.ok) {
+              throw new Error((body && body.error && body.error.message) || 'Failed to create order');
+            }
+            document.getElementById('create-form').reset();
+            await refreshOrders();
+            setLoading('Order created: ' + body.trackingNumber);
+            setTimeout(clearLoading, 2000);
+          } catch (err) {
+            setError(err.message);
+          }
+        });
+
+        document.getElementById('track-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var tn = document.getElementById('trackInput').value.trim();
+          if (!tn) return;
+          setLoading('Tracking order ' + tn + '...');
+          trackResult.classList.add('hidden');
+          try {
+            var res = await fetch('/api/orders/track/' + encodeURIComponent(tn));
+            var body = await res.json();
+            if (!res.ok) {
+              throw new Error((body && body.error && body.error.message) || 'Order not found');
+            }
+            trackResult.innerHTML = '<h3 class="text-sm font-semibold mb-2">Order Found</h3>'
+              + '<dl class="grid grid-cols-[auto_1fr] gap-y-1 gap-x-3">'
+              + '<dt class="font-semibold text-slate-500">Tracking #:</dt><dd><code>' + escapeHtml(body.trackingNumber) + '</code></dd>'
+              + '<dt class="font-semibold text-slate-500">Sender:</dt><dd>' + escapeHtml(body.senderName) + '</dd>'
+              + '<dt class="font-semibold text-slate-500">Recipient:</dt><dd>' + escapeHtml(body.recipientName) + '</dd>'
+              + '<dt class="font-semibold text-slate-500">Route:</dt><dd>' + escapeHtml(body.origin) + ' &rarr; ' + escapeHtml(body.destination) + '</dd>'
+              + '<dt class="font-semibold text-slate-500">Status:</dt><dd><span class="' + statusBadgeClass(body.status) + '">' + escapeHtml(body.status) + '</span></dd>'
+              + '<dt class="font-semibold text-slate-500">Created:</dt><dd>' + escapeHtml(formatDate(body.createdAt)) + '</dd>'
+              + '</dl>';
+            trackResult.classList.remove('hidden');
+            clearLoading();
+          } catch (err) {
+            setError(err.message);
+          }
+        });
+
+        document.getElementById('filter-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          refreshOrders();
+        });
+
+        document.getElementById('clear-filters').addEventListener('click', function () {
+          document.getElementById('filterStatus').value = '';
+          document.getElementById('filterSender').value = '';
+          document.getElementById('filterRecipient').value = '';
+          refreshOrders();
+        });
+
+        window.updateStatus = async function (id) {
+          var select = document.getElementById('status-select-' + id);
+          if (!select) return;
+          var status = select.value;
+          setLoading('Updating status...');
+          try {
+            var res = await fetch('/api/orders/' + id + '/status', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: status })
+            });
+            var body = await res.json();
+            if (!res.ok) {
+              throw new Error((body && body.error && body.error.message) || 'Failed to update status');
+            }
+            await refreshOrders();
+            clearLoading();
+          } catch (err) {
+            setError(err.message);
+          }
+        };
+
+        window.cancelOrder = async function (id) {
+          setLoading('Canceling order...');
+          try {
+            var res = await fetch('/api/orders/' + id + '/cancel', {
+              method: 'PATCH'
+            });
+            var body = await res.json();
+            if (!res.ok) {
+              throw new Error((body && body.error && body.error.message) || 'Failed to cancel order');
+            }
+            await refreshOrders();
+            clearLoading();
+          } catch (err) {
+            setError(err.message);
+          }
+        };
+
+        refreshOrders();
+      })();
+    </script>
+  @end
+@end
