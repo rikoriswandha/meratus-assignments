@@ -75,8 +75,7 @@ Test membutuhkan PostgreSQL yang berjalan. Secara default menggunakan `DATABASE_
 # pastikan database sudah berjalan
 npm test
 ```
-
-## Variabel Lingkungan
+## Environment Variables
 
 | Variabel       | Default                                                    | Keterangan                          |
 | -------------- | ---------------------------------------------------------- | ----------------------------------- |
